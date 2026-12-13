@@ -15,6 +15,8 @@ const TEAM = [
   { name: "Emelio Mondares", role: "DB Architect", img: "https://api.dicebear.com/7.x/avataaars/svg?seed=Emelio", color: "hover:bg-red-400" }
 ]
 
+const SESSION_KEY = 'notetaker_session'
+
 type Mode = 'summary' | 'quiz' | 'flashcards'
 type QuizType = 'mcq' | 'id' | 'tf' | 'fc'
 
@@ -100,38 +102,53 @@ export default function Home() {
 
   const refreshStats = async () => {
     const { count: v } = await supabase.from('visits').select('*', { count: 'exact', head: true })
-    const { count: m } = await supabase.from('users').select('*', { count: 'exact', head: true })
+    const { data: m } = await supabase.rpc('member_count')
     const now = new Date(Date.now() - 60000).toISOString();
-    
+
     // CHANGE 'online_users' TO 'live_status' BELOW:
     const { count: a } = await supabase.from('live_status')
       .select('*', { count: 'exact', head: true })
       .gt('last_ping', now);
-    
-    setStats({ visits: v || 0, members: m || 0, active: a || 1 });
 
-    const { data: lb } = await supabase.from('users').select('*').order('score', { ascending: false }).limit(5)
+    setStats({ visits: v || 0, members: Number(m) || 0, active: a || 1 });
+
+    // Only usernames and scores are public; passwords never leave the database
+    const { data: lb } = await supabase.rpc('leaderboard')
     if (lb) setLeaderboard(lb)
   }
 
-  const fetchHistory = async (id: string) => {
-    // No changes needed here, this logic is correct!
-    const { data } = await supabase.from('notes').select('*').eq('user_id', id).order('created_at', { ascending: false })
+  const fetchHistory = async () => {
+    const token = localStorage.getItem(SESSION_KEY)
+    if (!token) return
+    const { data } = await supabase.rpc('my_notes', { p_token: token })
     if (data) setHistory(data)
   }
 
+  // Restore the session after a page reload
+  useEffect(() => {
+    const token = localStorage.getItem(SESSION_KEY)
+    if (!token) return
+    supabase.rpc('auth_me', { p_token: token }).then(({ data }) => {
+      if (data) { setUser(data); fetchHistory(); }
+      else localStorage.removeItem(SESSION_KEY)
+    })
+  }, [])
+
   const handleAuth = async (e: React.FormEvent) => {
     e.preventDefault();
-    const { data: ex } = await supabase.from('users').select('*').eq('username', usernameInput.trim()).single()
-    let fUser = ex;
-    if (ex) { if (ex.password !== passwordInput.trim()) return alert("Wrong key!"); }
-    else {
-      const { data: n } = await supabase.from('users').insert([{ username: usernameInput.trim(), password: passwordInput.trim(), last_active: new Date() }]).select().single()
-      fUser = n;
-    }
-    localStorage.setItem('notetaker_user_id', fUser.id);
-    setUser(fUser); fetchHistory(fUser.id); setShowAuthModal(false); 
+    // Logs in, or creates the account if the username is new. The password is checked
+    // against a bcrypt hash inside the database.
+    const { data, error } = await supabase.rpc('auth_login', { p_username: usernameInput.trim(), p_password: passwordInput.trim() })
+    if (error || !data) return alert(error?.message || "Login failed");
+    localStorage.setItem(SESSION_KEY, data.token);
+    setUser(data.user); setPasswordInput(''); fetchHistory(); setShowAuthModal(false);
     refreshStats(); // Immediately update leaderboard
+  }
+
+  const handleLogout = async () => {
+    const token = localStorage.getItem(SESSION_KEY)
+    if (token) await supabase.rpc('auth_logout', { p_token: token })
+    localStorage.removeItem(SESSION_KEY); setUser(null); setHistory([]);
   }
 
   const processNotes = async () => {
@@ -145,11 +162,12 @@ export default function Home() {
       })
       const data = await res.json()
       setResult(data.summary)
-      if (user) {
-        const ns = user.score + 1
-        await supabase.from('users').update({ score: ns, last_active: new Date() }).eq('id', user.id)
-        await supabase.from('notes').insert([{ user_id: user.id, content: notes.slice(0, 100), result: data.summary, mode: activeMode }])
-        setUser({ ...user, score: ns }); fetchHistory(user.id); refreshStats();
+      if (user && data.summary) {
+        const { data: ns, error } = await supabase.rpc('add_note', {
+          p_token: localStorage.getItem(SESSION_KEY), p_content: notes.slice(0, 100), p_result: data.summary, p_mode: activeMode
+        })
+        if (error) { alert(error.message); handleLogout(); }
+        else { setUser({ ...user, score: ns }); fetchHistory(); refreshStats(); }
       }
       setView('study')
     } catch { alert("AI Error") } finally { setLoading(false) }
@@ -190,7 +208,7 @@ export default function Home() {
               <div className="bg-yellow-400 border-2 border-black w-10 h-10 rounded-xl flex items-center justify-center font-black text-xl">{user.username[0].toUpperCase()}</div>
               <div className="flex flex-col text-left text-[10px] leading-tight"><span className="font-black uppercase">{user.username}</span><span className="font-bold text-gray-400">Pts: {user.score}</span></div>
               <button onClick={() => setShowLeaderboard(true)} className="ml-1 hover:scale-125 transition-transform"><Trophy size={18} /></button>
-              <button onClick={() => { localStorage.removeItem('notetaker_user_id'); setUser(null); }} className="text-red-500 ml-2 hover:scale-125 transition-transform"><LogOut size={18}/></button>
+              <button onClick={handleLogout} className="text-red-500 ml-2 hover:scale-125 transition-transform"><LogOut size={18}/></button>
             </div>
           ) : (
             <button onClick={() => setShowAuthModal(true)} className="bg-black text-white px-6 py-2 rounded-2xl font-black uppercase border-4 border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] hover:bg-yellow-400 hover:text-black transition-all">Join</button>
