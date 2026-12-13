@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react'
 import { motion, AnimatePresence, Variants } from 'framer-motion'
-import { Camera, Loader2, Zap, BrainCircuit, Trophy, BookOpen, LogOut, X, Users, Activity, Share2, Sparkles, CheckCircle2, Eye, EyeOff, Bookmark, Info, CheckCircle, Lightbulb, HelpCircle, Circle, ArrowLeft, Printer, Target, SendHorizonal, Layers, ChevronLeft, ChevronRight } from 'lucide-react'
+import { Camera, Loader2, Zap, BrainCircuit, Trophy, BookOpen, LogOut, X, Users, Share2, Sparkles, CheckCircle2, Eye, EyeOff, Bookmark, Info, CheckCircle, Lightbulb, HelpCircle, Circle, ArrowLeft, Printer, Target, SendHorizonal, Layers, ChevronLeft, ChevronRight } from 'lucide-react'
 import Tesseract from 'tesseract.js'
 import ReactMarkdown from 'react-markdown'
 import { supabase } from './supabase'
@@ -25,7 +25,7 @@ const hoverBtn = { scale: 1.05, y: -4, shadow: "12px 12px 0px 0px rgba(0,0,0,1)"
 export default function Home() {
   const [view, setView] = useState<'input' | 'study'>('input')
   const [user, setUser] = useState<any>(null)
-  const [stats, setStats] = useState({ visits: 0, members: 0, active: 1 })
+  const [stats, setStats] = useState({ visits: 0, members: 0 })
   const [usernameInput, setUsernameInput] = useState('')
   const [passwordInput, setPasswordInput] = useState('')
   const [showAuthModal, setShowAuthModal] = useState(false)
@@ -73,44 +73,16 @@ export default function Home() {
     });
   }
 
-  // =============== DATABASE: HEARTBEAT & SYNC ===============
- // =============== 1. THE LIVE HEARTBEAT ===============
+  // =============== DATABASE: STATS SYNC ===============
   useEffect(() => {
-    const initLive = async () => {
-      // Create a unique ID for this browser tab
-      if (!sessionStorage.getItem('notetaker_tab_id')) {
-        sessionStorage.setItem('notetaker_tab_id', 'tab_' + Math.random().toString(36).substr(2, 9));
-      }
-      const tid = sessionStorage.getItem('notetaker_tab_id');
-
-      // Tell database "I am here"
-      await supabase.from('live_status').upsert([{ id: tid, last_ping: new Date() }]);
-      refreshStats();
-    };
-
-    initLive();
-
-    // Heartbeat: Update ping every 20 seconds
-    const hb = setInterval(async () => {
-      const tid = sessionStorage.getItem('notetaker_tab_id');
-      await supabase.from('live_status').update({ last_ping: new Date() }).eq('id', tid);
-      refreshStats();
-    }, 20000);
-
-    return () => clearInterval(hb);
+    refreshStats();
   }, [user]);
 
   const refreshStats = async () => {
     const { count: v } = await supabase.from('visits').select('*', { count: 'exact', head: true })
     const { data: m } = await supabase.rpc('member_count')
-    const now = new Date(Date.now() - 60000).toISOString();
 
-    // CHANGE 'online_users' TO 'live_status' BELOW:
-    const { count: a } = await supabase.from('live_status')
-      .select('*', { count: 'exact', head: true })
-      .gt('last_ping', now);
-
-    setStats({ visits: v || 0, members: Number(m) || 0, active: a || 1 });
+    setStats({ visits: v || 0, members: Number(m) || 0 });
 
     // Only usernames and scores are public; passwords never leave the database
     const { data: lb } = await supabase.rpc('leaderboard')
@@ -336,7 +308,7 @@ export default function Home() {
         )}
       </AnimatePresence>
 
-      <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[100] w-[95%] sm:w-auto"><div className="flex items-center justify-center gap-10 bg-black text-white px-10 py-5 rounded-full border-4 border-yellow-400 shadow-[10px_10px_0px_0px_rgba(0,0,0,1)] font-black uppercase text-[10px] tracking-widest whitespace-nowrap"><div className="flex items-center gap-2"><Activity size={18} className="text-green-400 animate-pulse" /><span>Live: {stats.active}</span></div><div className="flex items-center gap-2"><Users size={18} className="text-blue-400" /><span>Users: {stats.members}</span></div><div className="flex items-center gap-2 text-yellow-400"><Zap size={18} fill="currentColor" /><span>Visits: {stats.visits}</span></div></div></div>
+      <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[100] w-[95%] sm:w-auto"><div className="flex items-center justify-center gap-10 bg-black text-white px-10 py-5 rounded-full border-4 border-yellow-400 shadow-[10px_10px_0px_0px_rgba(0,0,0,1)] font-black uppercase text-[10px] tracking-widest whitespace-nowrap"><div className="flex items-center gap-2"><Users size={18} className="text-blue-400" /><span>Users: {stats.members}</span></div><div className="flex items-center gap-2 text-yellow-400"><Zap size={18} fill="currentColor" /><span>Visits: {stats.visits}</span></div></div></div>
 
       <AnimatePresence>
         {showAuthModal && (
