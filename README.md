@@ -4,8 +4,9 @@ An AI study tool that turns messy notes into study material: a clean summary, an
 
 ## Credits
 
-Originally built by **Emelio Mondares** ([@Emils18](https://github.com/Emils18)) — original repository: [Emils18/notetaker-ai](https://github.com/Emils18/notetaker-ai).
-Forked with his permission and maintained by **John Benedict Pitogo** ([@jblabs123](https://github.com/jblabs123)).
+Originally built as a team project by **Rodlie Fuentes** (Lead Developer), **John Benedict Pitogo** (UI/UX Designer), **Earl Brian** (AI Engineer) and **Emelio Mondares** (DB Architect). Original repository: [Emils18/notetaker-ai](https://github.com/Emils18/notetaker-ai).
+
+This fork is maintained by **John Benedict Pitogo** ([@jblabs123](https://github.com/jblabs123)) with the team's permission. Changes in this fork: bcrypt-hashed passwords and token-checked database functions (see `supabase/migrations`).
 
 ## Tech stack
 
