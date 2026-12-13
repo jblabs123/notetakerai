@@ -45,6 +45,15 @@ alter table public.user_sessions enable row level security;
 
 revoke all on public.users, public.notes, public.user_sessions from anon, authenticated;
 
+-- old "allow everything" policies; with the grants revoked they no longer apply,
+-- dropping them keeps anyone from re-opening the tables by accident
+drop policy if exists "Public Access Users"                 on public.users;
+drop policy if exists "Allow individual updates"            on public.users;
+drop policy if exists "Enable update for users based on id" on public.users;
+drop policy if exists "Enable updates for everyone"         on public.users;
+drop policy if exists "Public Access Notes"                 on public.notes;
+drop policy if exists "Public Notes Access"                 on public.notes;
+
 -- 4. Helper: token -> user row ----------------------------------------------
 create or replace function public._session_user(p_token text)
 returns public.users
